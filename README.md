@@ -4,6 +4,12 @@
 
 A flat PDF can look like a form but have nowhere to type. This tool adds answers on top of the original pages and lets you inspect the generated file before saving it.
 
+## Change existing wording
+
+Choose **Edit existing text**, then click a highlighted item such as Membership form. Change the selected text and press Enter or Apply. Clearing it offers Remove text. Undo and redo work across both modes. Review PDF opens the actual result.
+
+PDFium runs locally on demand. It rewrites supported page text objects, retaining the original styling where possible. Missing glyphs can trigger a similar standard font. Choose Use similar font to force a substitute. Check the output carefully. Long entries may be compressed slightly or rejected to limit overlap. Text runs can be smaller than a sentence. There is no paragraph reflow, OCR or secure redaction. Images, outlined lettering, nested objects and previous raster answers cannot be edited this way. Use your original unsigned source and only edit documents you have permission to change.
+
 ## Try it without a personal document
 
 1. Select **Try sample form**. Click the blank space above the Full name line and type Mira Patel.
@@ -15,7 +21,7 @@ A flat PDF can look like a form but have nowhere to type. This tool adds answers
 
 Files and answers stay in tab memory. No upload endpoint, saved profile or analytics. The host serves app assets and may log ordinary web requests. Closing or refreshing loses edits. Keep your own copy and use a trusted device.
 
-Use unlocked, unsigned, flat PDFs up to 25 MiB and 100 pages. Each entry holds one line of up to 240 characters. The editor adds transparent image marks to preserve system font rendering. Added text is not searchable or accessible to screen readers. Review scripts and uncommon glyphs on your device. Original content, metadata and embedded elements may remain. This is not a redaction tool, signature service or document sanitizer. Avoid modifying digitally signed files. Large scans can exceed browser memory even within the file limit.
+Use unlocked, unsigned, flat PDFs up to 25 MiB and 100 pages. Each entry holds one line of up to 240 characters. The editor adds transparent image marks to preserve system font rendering. Text added with the Text tool is not searchable or accessible to screen readers. Review scripts and uncommon glyphs on your device. Original content, metadata and embedded elements may remain. This is not a redaction tool, signature service or document sanitizer. Avoid modifying digitally signed files. Large scans can exceed browser memory even within the file limit.
 
 ## Development
 

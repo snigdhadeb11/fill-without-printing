@@ -403,3 +403,55 @@ canvas {
     width: 15px;
   }
 }
+.editor button.target {
+  position: absolute;
+  border: 0;
+  border-radius: 2px;
+  outline: 1px solid #16866970;
+  outline-offset: 2px;
+  background: #1bbe7810;
+  padding: 0;
+  cursor: text;
+}
+.editor button.target:hover,
+.editor button.target[aria-pressed="true"],
+.editor button.target:focus-visible {
+  outline: 2px solid #107553;
+  background: #32ba7d2b;
+}
+.revision {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  gap: 10px;
+  background: #f3f7f3;
+  font-size: 13px;
+}
+.revision label:first-child {
+  flex: 1;
+  max-width: 510px;
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}
+.revision input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin-top: 4px;
+  font-size: 16px;
+  border: 1px solid #207054;
+  border-radius: 6px;
+}
+.revision input {
+  accent-color: #175944;
+}
+@media (max-width: 680px) {
+  .revision label:first-child {
+    flex-basis: 100%;
+  }
+  .revision {
+    gap: 5px;
+  }
+}

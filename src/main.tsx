@@ -1,3 +1,4 @@
+import type { Run } from "./replace";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -109,8 +110,8 @@ function App() {
             <em>Skip the printer.</em>
           </h1>
           <p>
-            Type on a PDF, tick boxes and check the finished pages before saving
-            a copy. Your file stays in this browser.
+            Edit existing PDF text, fill empty lines and check the finished
+            pages before saving a copy. Your file stays in this browser.
           </p>
           <input
             hidden
@@ -194,20 +195,87 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
   const [past, back] = useState<Mark[][]>([[]]),
     [future, forward] = useState<Mark[][]>([]),
     [id, select] = useState(0);
+  const [working, setWorking] = useState(doc),
+    [runs, setRuns] = useState<Run[] | null>(null);
+  const [picked, pick] = useState<Run>(),
+    [draft, type] = useState(""),
+    [alternate, substitute] = useState(false);
+  const replacing = mode === "Edit existing text";
   const marks = past[past.length - 1],
     active = marks.find((m) => m.id === id),
-    viewer = review || doc;
+    viewer = review || working;
   const box = useRef<HTMLDivElement>(null),
     sheet = useRef<HTMLDivElement>(null);
   const drag = useRef<{ m: Mark; x: number; y: number } | null>(null);
   const ratio = dims.w ? (Math.min(width - 32, 790) * zoom) / dims.w : 1;
-  const done = marks.filter((m) => m.text.trim());
+  const done = marks.filter((m) => m.object !== undefined || m.text.trim());
+  const edits = (list: Mark[]) => list.filter((m) => m.object !== undefined);
+  async function update(list: Mark[], inspect: number, render: boolean) {
+    wait(true);
+    fail("");
+    try {
+      const pageView = (await doc.view.getPage(page)).getViewport({ scale: 1 });
+      const changes = edits(list);
+      const { rewrite } = await import("./replace");
+      const { bytes, runs: found } = await rewrite(doc.bytes, changes, inspect);
+      if (render) {
+        const view = changes.length ? await load(bytes) : doc.view;
+        setWorking({ ...doc, bytes, view });
+        if (working.view !== doc.view) working.view.destroy();
+      }
+      setRuns(
+        found.map((r) => ({
+          ...r,
+          box: pageView.convertToViewportRectangle(r.box),
+        })),
+      );
+      return true;
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "Unable to edit this page.");
+      return false;
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    setRuns(null);
+    pick(undefined);
+    if (replacing && !review) void update(marks, page, false);
+  }, [replacing, page, !!review]);
+  async function apply() {
+    if (!picked) return;
+    const next = done.filter(
+      (m) => !(m.page === page && m.object === picked.index),
+    );
+    next.push({
+      object: picked.index,
+      text: draft.trim() ? draft : "",
+      fallback: alternate,
+      page,
+      id: Date.now(),
+      x: 0,
+      y: 0,
+      color: "",
+      size: 0,
+    });
+    if (await update(next, page, true)) {
+      push(next);
+      pick(undefined);
+    }
+  }
+
   function push(next: Mark[], merge = false) {
     back([...past.slice(-100, merge ? -1 : undefined), next]);
     forward([]);
     fail("");
   }
-  function step(redo: boolean) {
+  async function step(redo: boolean) {
+    const next = redo ? future[0] : past[past.length - 2];
+    if (next && JSON.stringify(edits(next)) !== JSON.stringify(edits(marks))) {
+      if (!(await update(next, replacing ? page : 0, true))) return;
+    }
+    pick(undefined);
+
     if (redo && future.length) {
       back([...past, future[0]]);
       forward(future.slice(1));
@@ -258,7 +326,7 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
     dim({ w: 0, h: 0 });
     select(0);
     fail("");
-    box.current!.scrollTo(0, 0);
+    if (viewer === doc || review) box.current!.scrollTo(0, 0);
     const target = sheet.current!;
     target.replaceChildren();
     viewer.view
@@ -300,7 +368,10 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
     wait(true);
     fail("");
     try {
-      const bytes = await exportPDF(doc.bytes, doc.view, done);
+      const added = done.filter((m) => m.object === undefined);
+      const bytes = added.length
+        ? await exportPDF(working.bytes, working.view, added)
+        : working.bytes;
       const view = await load(bytes);
       preview({
         bytes,
@@ -337,6 +408,7 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
               confirm("Close this file? Unsaved edits will be lost.")
             ) {
               review?.view.destroy();
+              if (working.view !== doc.view) working.view.destroy();
               close();
             }
           }}
@@ -363,7 +435,7 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
           </>
         ) : (
           <button
-            disabled={!done.length}
+            disabled={!done.length || !!picked}
             className="primary"
             onClick={generate}
           >
@@ -374,44 +446,50 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
       </header>
       {!review && (
         <nav>
-          {["Text", "Tick", "Date"].map((s, i) => (
+          {["Text", "Edit existing text", "Tick", "Date"].map((s, i) => (
             <button
               key={s}
               aria-pressed={mode === s}
               onClick={() => {
                 tool(s);
+                fail("");
+                pick(undefined);
                 select(0);
               }}
             >
-              {[<Type />, <Check />, <CalendarDays />][i]}
+              {[<Type />, <FilePenLine />, <Check />, <CalendarDays />][i]}
               {s}
             </button>
           ))}
-          <select
-            aria-label="Font size"
-            value={size}
-            onChange={(e) => {
-              font(+e.target.value);
-              if (active) change({ ...active, size: +e.target.value });
-            }}
-          >
-            {[8, 10, 12, 14, 16, 18, 20, 24, 28, 32].map((n) => (
-              <option value={n} key={n}>
-                {n} pt
-              </option>
-            ))}
-          </select>
-          <button
-            title="Switch ink color"
-            aria-label="Switch ink color"
-            onClick={() => {
-              let c = color === "#163d99" ? "#171717" : "#163d99";
-              ink(c);
-              if (active) change({ ...active, color: c });
-            }}
-          >
-            <i style={{ background: color }} />
-          </button>
+          {!replacing && (
+            <>
+              <select
+                aria-label="Font size"
+                value={size}
+                onChange={(e) => {
+                  font(+e.target.value);
+                  if (active) change({ ...active, size: +e.target.value });
+                }}
+              >
+                {[8, 10, 12, 14, 16, 18, 20, 24, 28, 32].map((n) => (
+                  <option value={n} key={n}>
+                    {n} pt
+                  </option>
+                ))}
+              </select>
+              <button
+                title="Switch ink color"
+                aria-label="Switch ink color"
+                onClick={() => {
+                  let c = color === "#163d99" ? "#171717" : "#163d99";
+                  ink(c);
+                  if (active) change({ ...active, color: c });
+                }}
+              >
+                <i style={{ background: color }} />
+              </button>
+            </>
+          )}
           <button
             aria-label="Undo"
             disabled={past.length < 2}
@@ -446,19 +524,81 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
           )}
         </nav>
       )}
+      {picked && !review && (
+        <form
+          className="revision"
+          onSubmit={(e) => {
+            e.preventDefault();
+            apply();
+          }}
+        >
+          <label>
+            {picked.font.replace(/^[A-Z]{6}\+/, "")} · {+picked.size.toFixed(1)}{" "}
+            pt
+            <input
+              key={picked.index}
+              autoFocus
+              aria-label="Replacement text"
+              maxLength={2000}
+              value={draft}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => type(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  pick(undefined);
+                  fail("");
+                }
+              }}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={alternate}
+              onChange={(e) => substitute(e.target.checked)}
+            />
+            Use similar font
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              pick(undefined);
+              fail("");
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={!alternate && draft === picked.text}
+          >
+            {draft.trim() ? "Apply" : "Remove text"}
+          </button>
+        </form>
+      )}
       <div className="hint" role="status">
-        {error ||
-          (review
-            ? "Generated copy · Check each page before downloading."
-            : active
-              ? "Drag the handle to move. Type to edit. Enter to finish."
-              : "Tap the page to add " +
-                (mode === "Text"
-                  ? "text"
-                  : mode === "Tick"
-                    ? "a tick"
-                    : "today’s date") +
-                ". Edits last until you close this tab.")}
+        {busy
+          ? "Processing PDF…"
+          : error ||
+            (review
+              ? "Generated copy · Check each page before downloading."
+              : replacing
+                ? picked
+                  ? "Enter to apply · Esc to cancel. Check the result if your font needs a substitute."
+                  : !runs
+                    ? "Finding editable text…"
+                    : runs.length
+                      ? "Select highlighted text to change it. The editor tries the original font first."
+                      : "No editable text found here. Scans and outlined letters need the Text tool to add new writing."
+                : active
+                  ? "Drag the handle to move. Type to edit. Enter to finish."
+                  : "Tap the page to add " +
+                    (mode === "Text"
+                      ? "text"
+                      : mode === "Tick"
+                        ? "a tick"
+                        : "today’s date") +
+                    ". Edits last until you close this tab.")}
       </div>
       <div className="desk" ref={box}>
         {!dims.w && !error && <p>Rendering page…</p>}
@@ -467,10 +607,10 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
           style={{
             width: dims.w * ratio,
             height: dims.h * ratio,
-            cursor: review ? "default" : "crosshair",
+            cursor: review || replacing ? "default" : "crosshair",
           }}
           onClick={(e) => {
-            if (review || !dims.w) return;
+            if (review || replacing || !dims.w) return;
             const r = e.currentTarget.getBoundingClientRect();
             place(
               (e.clientX - r.left) / ratio - 2,
@@ -480,14 +620,47 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
         >
           <div ref={sheet} />
           {!review &&
+            replacing &&
+            dims.w > 0 &&
+            runs?.map((r) => {
+              const [x, y, a, b] = r.box;
+              return (
+                <button
+                  key={r.index}
+                  className="target"
+                  aria-label={"Edit " + r.text}
+                  title={r.text + " · " + r.font}
+                  aria-pressed={picked?.index === r.index}
+                  style={{
+                    left: Math.min(a, x) * ratio,
+                    top: Math.min(y, b) * ratio,
+                    width: Math.abs(a - x) * ratio,
+                    height: Math.abs(b - y) * ratio,
+                  }}
+                  onClick={() => {
+                    pick(r);
+                    type(r.text);
+                    substitute(false);
+                    fail("");
+                  }}
+                />
+              );
+            })}
+          {!review &&
             dims.w > 0 &&
             marks
-              .filter((m) => m.page === page && (m.text || m.id === id))
+              .filter(
+                (m) =>
+                  m.object === undefined &&
+                  m.page === page &&
+                  (m.text || m.id === id),
+              )
               .map((m) => (
                 <div
                   key={m.id}
                   className={"entry " + (id === m.id ? "on" : "")}
                   style={{
+                    pointerEvents: replacing ? "none" : "auto",
                     left: m.x * ratio,
                     top: m.y * ratio,
                     fontSize: m.size * ratio,
@@ -497,6 +670,7 @@ function Editor({ doc, close }: { doc: Doc; close: () => void }) {
                 >
                   <input
                     autoFocus={id === m.id && !m.text}
+                    readOnly={replacing}
                     aria-label="Form answer"
                     autoComplete="off"
                     spellCheck={false}

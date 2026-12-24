@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, degrees } from "pdf-lib";
 export type Mark = {
+  object?: number;
+  fallback?: boolean;
   id: number;
   page: number;
   x: number;
@@ -87,9 +89,7 @@ export function measure(m: Mark) {
   return Math.ceil(c.measureText(m.text).width) + 4;
 }
 type Viewer = {
-  getPage: (
-    n: number,
-  ) => Promise<{
+  getPage: (n: number) => Promise<{
     getViewport: (o: { scale: number }) => {
       width: number;
       height: number;

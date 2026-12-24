@@ -28,3 +28,7 @@ Assumption to test: a person who only fills a few forms each year will tolerate 
 ## Release decision
 
 Run the [moderated pilot](RESEARCH.md) before promoting beyond the portfolio. Stop for document transfer, missing pages or a mismatch between review and saved output. Roll back by reverting the release commit and redeploying docs. Do not collect affected personal PDFs. Reproduce with synthetic fixtures.
+
+## Existing text editing
+
+An applicant correcting an existing answer must be able to select the source, change the wording and download a copy without duplicated text. Preserve available type, size, colour and baseline. Check glyph visibility as well as extracted text. Reject excessively long edits, support undo and provide an explicit substitute option. For image-only scans, explain that only adding answers is supported. Measure the share of corrections that are readable, replace the source and leave adjacent labels intact in another viewer.
